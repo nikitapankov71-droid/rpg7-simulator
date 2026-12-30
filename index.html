@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RPG-7 Simulator — 3D Museum Viewer</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1115;--panel:#131d22;--line:#26373e;--text:#e7f0ec;--muted:#91a39f;--accent:#c5a56a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 20%,#1b2b30,#090e12 70%);font:14px system-ui,Arial;color:var(--text);overflow:hidden}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:#0b1215dd}
+.brand{font-weight:800;letter-spacing:.12em}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:.2em;font-weight:500}
+.status{color:#9ab4a5;font-size:11px}
+main{height:calc(100dvh - 58px);display:grid;grid-template-columns: minmax(0,1fr) 300px}
+#view{position:relative;min-width:0;min-height:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+.hint{position:absolute;left:16px;bottom:15px;color:#a8b7b2;background:#10191dcc;border:1px solid #2a3a40;border-radius:10px;padding:9px 12px;font-size:11px;pointer-events:none}
+.panel{background:linear-gradient(180deg,#152126,#10181c);border-left:1px solid var(--line);padding:16px;overflow:auto}
+h1{font-size:17px;margin:2px 0 6px}p{color:var(--muted);line-height:1.5;margin:6px 0 14px;font-size:12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:15px 0}
+button{border:1px solid #33464d;background:#1a292f;color:var(--text);padding:11px 9px;border-radius:9px;font:600 12px system-ui;cursor:pointer}
+button:active{transform:scale(.98)}button.active{border-color:var(--accent);background:#3a3325;color:#f5dfb6}
+.group{border-top:1px solid var(--line);padding:14px 0}.group h2{font-size:11px;letter-spacing:.12em;color:#b9c7c1;text-transform:uppercase;margin:0 0 10px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}.controls button{font-weight:500}
+.range{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11px}input{width:100%;accent-color:var(--accent)}
+.info{padding:11px;border:1px solid #2b3c42;border-radius:10px;background:#0d1519;font-size:12px;line-height:1.5;color:#b7c5c0}
+.info b{color:#e5d0a6}.pill{display:inline-block;border:1px solid #566c61;border-radius:30px;padding:3px 8px;color:#a9c5b0;font-size:10px;margin-bottom:8px}
+footer{font-size:10px;color:#71827e;line-height:1.45;margin-top:14px}
+@media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 265px}.panel{border-left:0;border-top:1px solid var(--line);padding:12px 14px}.group{padding:9px 0}.hint{bottom:8px;left:8px}.status{display:none}header{height:50px}main{height:calc(100dvh - 50px)}}
+</style>
+</head>
+<body>
+<header><div class="brand">RPG-7 <small>3D MUSEUM VIEWER · BUILD 0.1</small></div><div class="status">INTERACTIVE EXHIBIT · NON-FUNCTIONAL MODEL</div></header>
+<main>
+<section id="view"><div class="hint">Перетаскивай для вращения · Колесо / щипок — масштаб</div></section>
+<aside class="panel">
+ <span class="pill">ВЕРСИЯ 0.1 · 3D ОСМОТР</span>
+ <h1 id="modelTitle">Макет пускового устройства</h1>
+ <p id="modelDesc">Условная музейная 3D-визуализация внешнего силуэта. Модель не является технической копией и не содержит действующих механизмов.</p>
+ <div class="tabs"><button class="active" id="launcherBtn">Пусковое устройство</button><button id="roundBtn">Макет боеприпаса</button></div>
+ <div class="group"><h2>Осмотр</h2><div class="controls">
+  <button id="reset">Сбросить вид</button><button id="spin">Автовращение: выкл.</button>
+  <button id="front">Вид спереди</button><button id="side">Вид сбоку</button>
+ </div></div>
+ <div class="group"><h2>Масштаб</h2><div class="range"><span>ДАЛЬШЕ</span><input id="zoom" type="range" min="5" max="15" step=".1" value="9"><span>БЛИЖЕ</span></div></div>
+ <div class="group"><h2>Информация</h2><div class="info" id="info"><b>Экспонат A</b><br>Стилизованный внешний макет для изучения формы, материалов и пропорций на экране. Детали конструкции и эксплуатационные процедуры не моделируются.</div></div>
+ <footer>Демонстрационная сцена для браузера. Здесь отсутствуют инструкции по изготовлению, сборке, заряжанию или применению оружия. Для публикации включите GitHub Pages в настройках репозитория.</footer>
+</aside>
+</main>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const host=document.querySelector('#view');
+const scene=new THREE.Scene(); scene.background=new THREE.Color('#0b1115'); scene.fog=new THREE.Fog('#0b1115',18,38);
+const camera=new THREE.PerspectiveCamera(42,1,.1,100); camera.position.set(7,5,9);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15; host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement); controls.enableDamping=true; controls.target.set(0,0,0); controls.minDistance=4; controls.maxDistance=17; controls.maxPolarAngle=Math.PI*.48;
+scene.add(new THREE.HemisphereLight(0xc9d9df,0x26302b,2));
+const key=new THREE.DirectionalLight(0xffe6c1,3.2);key.position.set(5,8,5);key.castShadow=true;scene.add(key);
+const rim=new THREE.DirectionalLight(0x739bb0,2);rim.position.set(-5,3,-5);scene.add(rim);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:'#111a1e',roughness:.88}));floor.rotation.x=-Math.PI/2;floor.position.y=-1.45;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(24,24,0x31434a,0x1b2a30);grid.position.y=-1.43;scene.add(grid);
+const mat=(color,rough=.45,metal=.2)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const metal=mat('#59666a',.32,.82), dark=mat('#20282a',.4,.65), wood=mat('#76543a',.68,.05), rubber=mat('#171d1e',.82,.02), brass=mat('#9a7848',.36,.7), olive=mat('#68705a',.55,.18);
+function group(){const g=new THREE.Group();scene.add(g);return g}
+function cyl(g,r1,r2,len,m,x,y,z,rotZ=0){const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,32),m);o.rotation.z=rotZ;o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o}
+function box(g,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o}
+function torus(g,r,t,m,x,y,z,rotY=Math.PI/2){const o=new THREE.Mesh(new THREE.TorusGeometry(r,t,12,48),m);o.rotation.y=rotY;o.position.set(x,y,z);o.castShadow=true;g.add(o);return o}
+function buildLauncher(){
+ const g=group();
+ // Abstract, non-operational museum silhouette: intentionally simplified and not dimensionally faithful.
+ cyl(g,.22,.22,6.1,metal,0,0,0,Math.PI/2);
+ cyl(g,.245,.245,1.35,dark,2.95,0,0,Math.PI/2);
+ cyl(g,.16,.16,1.05,metal,-3.15,0,0,Math.PI/2);
+ for(let x of [-2.7,-2.35,2.1,2.45])torus(g,.24,.045,brass,x,0,0);
+ box(g,.75,.48,.42,wood,-.85,-.35,0);box(g,.65,.42,.4,wood,1.25,-.36,0);
+ box(g,.3,.85,.3,dark,-.1,-.67,0);box(g,.35,.55,.3,dark,.72,-.55,0);
+ box(g,.6,.18,.5,rubber,-.15,-1.05,0);
+ cyl(g,.08,.08,.7,dark,-.05,.48,0,Math.PI/2);
+ box(g,.3,.22,.25,olive,-1.9,.35,0);box(g,.22,.22,.22,olive,1.9,.35,0);
+ torus(g,.31,.06,rubber,-3.75,0,0);torus(g,.27,.05,rubber,3.72,0,0);
+ g.rotation.z=.12;return g;
+}
+function buildRound(){
+ const g=group();
+ // Inert display-only abstract shape; no internal components or functional geometry.
+ cyl(g,.3,.3,2.5,olive,0,0,0,Math.PI/2);
+ cyl(g,.31,.23,.55,metal,1.48,0,0,Math.PI/2);
+ const nose=new THREE.Mesh(new THREE.ConeGeometry(.23,.72,40),mat('#6c765e',.4,.22));nose.rotation.z=-Math.PI/2;nose.position.set(2.1,0,0);nose.castShadow=true;g.add(nose);
+ cyl(g,.34,.34,.16,dark,-1.33,0,0,Math.PI/2);
+ for(let i=0;i<4;i++){const a=i*Math.PI/2;const fin=box(g,.72,.045,.22,metal,-1.55,Math.sin(a)*.35,Math.cos(a)*.35);fin.rotation.x=a;}
+ torus(g,.31,.035,brass,-.6,0,0);torus(g,.31,.035,brass,.55,0,0);
+ return g;
+}
+let current=buildLauncher(),mode='launcher',auto=false;
+function replace(next){scene.remove(current);current.traverse(o=>{if(o.geometry)o.geometry.dispose()});current=next;controls.target.set(0,0,0);camera.position.set(7,4.5,8.5);controls.update()}
+function setMode(m){mode=m;replace(m==='launcher'?buildLauncher():buildRound());document.querySelector('#launcherBtn').classList.toggle('active',m==='launcher');document.querySelector('#roundBtn').classList.toggle('active',m==='round');document.querySelector('#modelTitle').textContent=m==='launcher'?'Макет пускового устройства':'Инертный макет боеприпаса';document.querySelector('#modelDesc').textContent=m==='launcher'?'Условная музейная 3D-визуализация внешнего силуэта. Модель не является технической копией и не содержит действующих механизмов.':'Абстрактный инертный экспонат для визуального осмотра. Геометрия условная; внутреннее устройство и рабочие свойства не воспроизводятся.';document.querySelector('#info').innerHTML=m==='launcher'?'<b>Экспонат A</b><br>Стилизованный внешний макет. Можно вращать, приближать и осматривать с разных сторон.':'<b>Экспонат B</b><br>Условная инертная модель. Без разреза, внутренних узлов и функциональных элементов.'}
+document.querySelector('#launcherBtn').onclick=()=>setMode('launcher');document.querySelector('#roundBtn').onclick=()=>setMode('round');
+document.querySelector('#reset').onclick=()=>{camera.position.set(7,5,9);controls.target.set(0,0,0);controls.update();document.querySelector('#zoom').value=9};
+document.querySelector('#front').onclick=()=>{camera.position.set(0,2,11);controls.target.set(0,0,0)};
+document.querySelector('#side').onclick=()=>{camera.position.set(11,2,0);controls.target.set(0,0,0)};
+document.querySelector('#spin').onclick=e=>{auto=!auto;e.target.textContent='Автовращение: '+(auto?'вкл.':'выкл.')};
+document.querySelector('#zoom').oninput=e=>{const d=+e.target.value;const v=camera.position.clone().sub(controls.target).normalize();camera.position.copy(controls.target).addScaledVector(v,d)};
+function resize(){const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
+new ResizeObserver(resize).observe(host);resize();
+function tick(){requestAnimationFrame(tick);if(auto)current.rotation.y+=.004;controls.update();renderer.render(scene,camera)}tick();
+</script>
+</body></html>
